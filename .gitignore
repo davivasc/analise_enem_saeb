@@ -1,0 +1,12 @@
+# Microdados brutos (INEP) - grandes demais para o GitHub; baixar de https://www.gov.br/inep
+microdados_*/
+MICRODADOS_*/
+Microdados*/
+*.zip
+# Ambiente
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+.gemini/

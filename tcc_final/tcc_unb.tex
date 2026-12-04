@@ -1,0 +1,753 @@
+\documentclass[bacharelado]{UnB-CIC}
+\usepackage{amssymb}
+\usepackage{float}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Informações do Trabalho
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\autor{Davi}{Vasconcelos de Araújo}
+\titulo{Análise Causal dos Fatores Socioeconômicos e Institucionais no Desempenho Educacional: Evidências do ENEM e SAEB}
+\orientador{\prof \dr Jan Mendonça Corrêa}{CIC/UnB}
+\coordenador{\prof \dr Marcelo Grandi Mandelli}{CIC/UnB}
+\diamesano{22}{junho}{2026}
+\membrobanca{\prof \dr }{CIC/UnB}
+\membrobanca{\dr  }{CIC/UnB}
+\palavraschave{Inferência Causal, Educação, IPW, Z-Score, WLS, Escore de Propensão, DiD, ENEM, SAEB}
+\keywords{Causal Inference, Education, IPW, Z-Score, WLS, Propensity Score, DiD, ENEM, SAEB}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Desmodularização do Formato UnB-CIC
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\makeatletter
+% Evita erro de arquivos físicos que não existem na pasta 'tex/'
+\renewcommand{\@erroSeNaoExiste}[1]{}
+
+% Desvia a leitura dos arquivos da pasta 'tex/' para macros internas
+\renewcommand{\@inputTeXFile}[1]{%
+  \csname inlineTeX@#1\endcsname%
+}
+
+% Desativa a bibliografia automática do UnB-CIC (usaremos manual a partir de 'thebibliography')
+\renewcommand{\@conteudoPosTextual}{%
+  \@PosTextualNaoInclusofalse%
+  \postextual%
+}
+
+% Sobrescreve a lista de siglas para imprimir diretamente via ambiente description nativo
+\renewcommand{\@listofacronyms}{%
+  \pdfbookmark[0]{Lista de Abreviaturas e Siglas}{acronyms}%
+  \chapter*{Lista de Abreviaturas e Siglas}%
+  \begin{description}
+    \item[ENEM] Exame Nacional do Ensino Médio
+    \item[SAEB] Sistema de Avaliação da Educação Básica
+    \item[IPW] Inverse Probability Weighting
+    \item[DiD] Difference-in-Differences
+    \item[WLS] Weighted Least Squares
+    \item[ATE] Average Treatment Effect
+    \item[CATE] Conditional Average Treatment Effect
+    \item[CDE] Controlled Direct Effect
+    \item[SMD] Standardized Mean Difference
+    \item[INEP] Instituto Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira
+    \item[INSE] Indicador de Nível Socioeconômico
+    \item[KDE] Kernel Density Estimation
+  \end{description}%
+}
+
+% Definição das seções pré-textuais diretamente no preâmbulo
+\newcommand{\inlineTeX@dedicatoria}{%
+  Dedico este trabalho aos meus pais, professores e amigos que me apoiaram ao longo desta jornada.
+}
+
+\newcommand{\inlineTeX@agradecimentos}{%
+  Agradeço à Universidade de Brasília (UnB), ao Departamento de Ciência da Computação (CIC), e a todos os professores que contribuíram para a minha formação escolar e acadêmica.
+}
+
+\newcommand{\inlineTeX@resumo}{%
+  Este trabalho investiga os determinantes socioeconômicos e institucionais que influenciam o desempenho acadêmico na educação básica brasileira, utilizando ferramentas de inferência causal. A partir da análise dos microdados do Exame Nacional do Ensino Médio (ENEM), do Censo Escolar e do Sistema de Avaliação da Educação Básica (SAEB 2023), o estudo busca superar as limitações das estatísticas puramente descritivas. Para controlar o viés de autoseleção em estudos observacionais, são aplicados métodos baseados em escores de propensão otimizados por algoritmos de Machine Learning, em especial a Ponderação pelo Inverso da Probabilidade (\textit{Inverse Probability Weighting} - IPW) acoplada a Modelos de Regressão Ponderada (WLS) e a modelagem de Diferenças-em-Diferenças (DiD). Os resultados de proficiência são avaliados em escalas padronizadas (Z-score). Os resultados mostram que fatores de vulnerabilidade social, como o ingresso precoce no mercado de trabalho e a extrema pobreza, geram impactos negativos severos no aprendizado. Por outro lado, constata-se que a educação infantil precoce, a formação docente adequada na disciplina lecionada e o acesso a computadores ajudam a reduzir essas desigualdades de forma independente da renda familiar. Conclui-se que políticas públicas eficientes para a equidade exigem ações múltiplas, baseadas em evidências causais, que unam a melhoria da estrutura escolar ao apoio socioeconômico das famílias.
+}
+
+\newcommand{\inlineTeX@abstract}{%
+  This study investigates the socioeconomic and institutional determinants that influence academic performance in Brazilian basic education using modern causal inference tools. Based on microdata from the National High School Exam (ENEM), the School Census, and the Basic Education Assessment System (SAEB 2023), the study seeks to overcome the limitations of purely descriptive statistics. To control for self-selection bias common in educational analyses, causal inference methods for observational studies based on propensity scores optimized by Machine Learning algorithms are applied, particularly Inverse Probability Weighting (IPW) combined with Weighted Least Squares (WLS) estimation and Difference-in-Differences (DiD) modeling. The learning proficiency outcomes are evaluated on standardized scales (Z-score). The results show that social vulnerability factors, such as early entry into the labor market and extreme poverty, generate severe negative impacts on learning. On the other hand, it is found that early childhood education, adequate teacher training in the subject taught, and access to computers help reduce these inequalities independently of family income. It is concluded that efficient public policies for equity require multiple actions based on causal evidence, combining the improvement of school infrastructure with socioeconomic support for families.
+}
+
+\newcommand{\inlineTeX@siglas}{}
+\makeatother
+
+\begin{document}
+
+\chapter{Introdução}
+
+Historicamente, a criação e a avaliação de políticas públicas de educação no Brasil têm se baseado na análise de métricas descritivas e modelos de correlação. Relatórios governamentais mostram de maneira consistente que há uma forte associação positiva entre a renda da família e o desempenho do aluno em exames de larga escala, como o Exame Nacional do Ensino Médio (ENEM), o Sistema de Avaliação da Educação Básica (SAEB) e o Índice de Desenvolvimento da Educação Básica (IDEB), como apontado nos estudos de Felício e Vasconcellos \cite{felicio2007}, Reyna, Silva e Lírio \cite{reyna2019} e Soares \cite{soares2004}.
+
+No entanto, apenas observar que escolas com boa infraestrutura --- como laboratórios de ciências e bibliotecas --- concentram alunos com notas mais altas não é suficiente para orientar o investimento público. Desde o clássico Relatório Coleman \cite{coleman1966}, a questão central na sociologia e na economia da educação permanece: construir um laboratório em uma escola vulnerável aumentará de fato o aprendizado dos alunos, ou as escolas de excelência têm bons resultados apenas porque matriculam estudantes de famílias com maior renda e capital cultural? Assumir que toda correlação significa causa pode levar o gestor público a investir em medidas isoladas que não alteram a trajetória escolar dos estudantes.
+
+A inferência causal, fundamentada na econometria moderna, apresenta-se como a abordagem metodológica adequada para superar esse problema. Diferente de modelos que buscam apenas prever resultados, a modelagem causal exige um controle rigoroso dos dados com o objetivo específico de isolar o Efeito Médio do Tratamento (ATE - \textit{Average Treatment Effect}). A ideia central é neutralizar as chamadas variáveis de confusão (\textit{confounders}) --- como a renda per capita, a escolaridade da mãe e a localização geográfica --- para criar comparações justas. Apenas após esse balanceamento é possível estimar com maior confiança os impactos reais de decisões pedagógicas, modelos de gestão e problemas socioeconômicos.
+
+A aplicação de inferência causal baseada em escores de propensão (IPW), aprendizado de máquina causal \cite{chernozhukov2018} e Diferenças-em-Diferenças tem crescido como uma abordagem de rigor para problemas de avaliação de desempenho em Ciência da Computação e Engenharia de Software. Em análises de desempenho de sistemas computacionais, eficácia de novas ferramentas ou linguagens de programação, e avaliações de metodologias ágeis, a comparação direta é frequentemente distorcida por variáveis de confusão, como o perfil dos desenvolvedores, características de hardware ou a autoseleção das equipes. A adoção de modelos causais baseados em escores de propensão permite isolar essas covariáveis e extrair o ganho real de desempenho atribuível à intervenção tecnológica, conforme discutido por Corning et al. \cite{corning2023} e Tsunoda e Amasaki \cite{tsunoda2017}. Dessa forma, a transposição desses métodos estatísticos para a análise de bases governamentais como ENEM e SAEB insere-se no campo da Informática na Educação e Mineração de Dados Educacionais, sendo amplamente discutida em veículos da Sociedade Brasileira de Computação (SBC), como nos estudos de Silva et al. \cite{silva2020} e Franco et al. \cite{franco2020}.
+
+Nesse contexto, este trabalho aplica esse rigor estatístico às bases de dados do ENEM (de 2019 a 2024), ao Censo Escolar e aos microdados do SAEB 2023. A integração dessas três grandes bases de dados permite entender os fatores que afetam o aprendizado ao longo da trajetória escolar do aluno. Assim, este trabalho tem o objetivo de fornecer evidências empíricas claras, com mecanismos que lidam com o viés de seleção, para auxiliar o desenho de políticas focadas na redução das desigualdades no Brasil.
+
+\chapter{Fundamentação Teórica e Estratégia Empírica}
+
+Nas ciências experimentais, como a medicina, os pesquisadores utilizam Ensaios Clínicos Randomizados (RCTs), em que um sorteio define quem receberá o tratamento. Quando a amostra é grande o suficiente, esse sorteio tem como objetivo fazer com que os grupos de tratamento e controle sejam estatisticamente iguais em todas as suas características, reduzindo assim qualquer correlação falsa pré-existente, com bases teóricas descritas por Imbens e Rubin \cite{imbens2015}, Holland \cite{holland1986} e Rubin \cite{rubin1974}.
+
+Porém, nas ciências sociais e pesquisas educacionais, o acesso a ``tratamentos'' (como estudar em uma escola federal, ter um computador ou precisar trabalhar na adolescência) sofre forte viés de autoseleção. Por razões éticas e práticas, não é possível sortear quais alunos viverão na pobreza ou quais escolas ficarão sem infraestrutura. Para realizar comparações científicas justas nesse cenário, utilizamos métodos de Inferência Causal Observacional.
+
+\section{O Paradigma dos Resultados Potenciais (Neyman-Rubin)}
+
+A principal base metodológica deste trabalho é o Modelo Causal de Rubin, conhecido como a teoria dos Resultados Potenciais (\textit{Potential Outcomes}) \cite{rubin1974}. Para qualquer estudante $i$ observado nos dados, assumem-se dois estados possíveis: o resultado caso ele receba o tratamento, representado como $Y_i(1)$, e o resultado caso ele não receba o tratamento, representado como $Y_i(0)$.
+
+O efeito causal para esse aluno seria simplesmente a diferença entre os dois cenários: $\tau_i = Y_i(1) - Y_i(0)$. A grande dificuldade metodológica, chamada de Problema Fundamental da Inferência Causal \cite{holland1986}, é a impossibilidade física de observar a mesma pessoa, ao mesmo tempo, em ambos os estados. Como os dados nos mostram apenas uma dessas realidades, o objetivo é estimar o Efeito Médio do Tratamento (ATE) para a população:
+
+\begin{equation}
+ATE = \mathbb{E}[Y_i(1) - Y_i(0)]
+\end{equation}
+
+Para a identificação consistente e estimação válida do $ATE$, assume-se implicitamente a suposição SUTVA (\textit{Stable Unit Treatment Value Assumption} ou Suposição de Estabilidade do Valor de Tratamento para Unidades Estáveis) \cite{imbens2015, rubin1974}. A SUTVA impõe dois postulados fundamentais: (i) a ausência de interferência entre as unidades, significando que o status de tratamento de um aluno não afeta o resultado potencial de outro; e (ii) a homogeneidade do tratamento, de modo que não existam diferentes versões ou qualidades da intervenção sob o mesmo rótulo. Em contextos educacionais, a suposição de ausência de interferência é frequentemente desafiada pela existência de efeitos de pares (\textit{peer effects}) e transbordamentos (\textit{spillovers}), nos quais a dinâmica de sala de aula e o convívio entre estudantes tratados e controles violam a independência mútua. Adicionalmente, variações na qualidade da infraestrutura escolar ou de recursos pedagógicos sob o mesmo rótulo de tratamento podem violar a homogeneidade. Tais potenciais violações exigem que as estimativas sejam interpretadas como médias sob as configurações sociais vigentes na amostra.
+
+Ademais, quando o pesquisador possui interesse teórico em avaliar o impacto causal em um subgrupo específico da população, define-se o Efeito Causal Médio Condicional (CATE - \textit{Conditional Average Treatment Effect}) \cite{imbens2015}. O CATE representa a expectativa do efeito do tratamento condicionado a um conjunto de covariáveis observadas $X_i$ restrito a um espaço amostral de interesse $\mathcal{S}$ (por exemplo, subgrupos socioeconômicos de menor renda):
+\begin{equation}
+\text{CATE} = \mathbb{E}[Y_i(1) - Y_i(0) \mid X_i \in \mathcal{S}]
+\end{equation}
+A formalização do CATE prepara a modelagem para a análise de intervenções tecnológicas cujos impactos são avaliados estritamente dentro da classe média-baixa.
+
+Quando comparamos as médias de notas de dois grupos diretamente na base de dados, a diferença encontrada geralmente carrega o chamado Viés de Seleção:
+
+\begin{equation}
+E[Y|T=1] - E[Y|T=0] = \underbrace{ATE}_{\text{Efeito Causal Puro}} + \underbrace{\{E[Y(0)|T=1] - E[Y(0)|T=0]\}}_{\text{Viés de Seleção}}
+\end{equation}
+
+Esse viés ocorre porque as pessoas que participam de intervenções benéficas (os tratados) frequentemente já possuem condições de vida melhores do que as do grupo de controle. Subtrair diretamente a nota de quem estuda em uma escola equipada da nota de quem estuda em uma escola sem estrutura mistura o benefício real da escola com a vantagem financeira que a família do aluno já possuía.
+
+\section{Grafos Causais e o Bloqueio de Portas dos Fundos (Backdoor Criterion)}
+
+Para decidir de forma estruturada quais variáveis devem ser incluídas no modelo para controle (\textit{confounders}), utilizamos os Grafos Acíclicos Direcionados (DAGs) introduzidos por Judea Pearl \cite{pearl2009}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/grafo_causal.png}
+    \caption{Variável X atuando como confundidora entre T e Y}
+    \label{fig:grafo_causal}
+\end{figure}
+
+Em uma análise causal, o objetivo é medir o efeito direto de uma ação $T$ sobre um resultado $Y$ ($T \rightarrow Y$). No entanto, se existir uma terceira variável $X$ que influencie tanto o tratamento quanto o resultado ($T \leftarrow X \rightarrow Y$), ela cria uma ``porta dos fundos'' (\textit{backdoor path}), permitindo que o modelo capture uma correlação falsa no lugar de uma causa real. A regra proposta por Pearl diz que, se controlarmos estatisticamente as variáveis $X$ corretas para bloquear todos esses caminhos alternativos, a relação que sobrar entre $T$ e $Y$ representará o verdadeiro efeito causal. Portanto, toda variável de controle utilizada nas análises deste estudo cumpre a função teórica de bloquear esse tipo de viés.
+
+\section{Ignorabilidade e o Pressuposto da Positividade}
+
+Para que modelos baseados em dados observacionais sejam válidos e substituam o ``sorteio'', eles precisam respeitar dois pressupostos matemáticos rigorosos estabelecidos por Rosenbaum e Rubin \cite{rosenbaum1983} e consolidados na literatura moderna por Imbens e Rubin \cite{imbens2015}:
+
+1. \textbf{Condicionalidade Ignorável (\textit{Ignorability} ou \textit{Unconfoundedness})}: Indica que $(Y(1), Y(0)) \perp\!\!\!\perp T | X$. Isso significa que, após controlarmos pelas variáveis de perfil corretas $X$, a distribuição do tratamento se torna independente do resultado. Em termos práticos, assume-se que não existem características relevantes e não medidas que possam distorcer a comparação entre os grupos.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/ignorability.png}
+    \caption{Diferença entre o conceito de efeito causal (diferença de resultados potenciais) e associação (diferença dos resultados observados).}
+    \label{fig:ignorability}
+\end{figure}
+
+2. \textbf{Positividade (\textit{Positivity} ou \textit{Overlap})}: Define que $0 < P(T=1 | X) < 1$. Para cada perfil socioeconômico presente nos dados, deve existir uma probabilidade real (diferente de $0$ e menor que $100\%$) de encontrar alunos tanto no grupo tratado quanto no controle. Se um grupo específico da amostra (como a parcela mais rica da rede particular) tiver 100\% de acesso ao tratamento, o modelo não terá como encontrar um ``gêmeo'' de controle correspondente. Neste trabalho, a positividade foi testada visualmente usando Gráficos de Densidade (KDE) para verificar a área de Suporte Comum.
+
+\section{Inverse Probability Weighting (IPW) e Propensity Score}
+\label{sec:ipw_propensity}
+
+A técnica matemática escolhida para estabelecer a condicionalidade ignorável nas bases do ENEM e do SAEB foi o \textit{Inverse Probability Weighting} (IPW), que se baseia no cálculo do Escore de Propensão (\textit{Propensity Score}), conceito proposto originariamente por Rosenbaum e Rubin \cite{rosenbaum1983} e detalhado por Imbens e Rubin \cite{imbens2015}.
+
+Cabe ressaltar que outras técnicas baseadas em escore de propensão, como o Pareamento por Escore de Propensão (PSM - \textit{Propensity Score Matching}), foram consideradas como alternativas metodológicas de pareamento. No entanto, o PSM foi preterido em favor do IPW devido à eficiência assintótica deste último e à sua maior estabilidade matemática para lidar com grandes volumes de dados (Big Data). O IPW evita o descarte de observações não pareadas comuns no PSM e, ao atribuir pesos contínuos a toda a amostra, preserva o tamanho amostral e o poder estatístico das estimativas em bases massivas.
+
+Essas probabilidades, denominadas escores de propensão, são estimadas por meio de modelos estatísticos e de aprendizado de máquina \cite{mccaffrey2004, chernozhukov2018}. Para mitigar o viés de má especificação do modelo (\textit{model misspecification}), este trabalho adota uma estratégia comparativa e dinâmica de seleção de algoritmos baseada em aprendizado supervisionado. 
+
+Do ponto de vista metodológico e de computação aplicada, processar e parear bases de dados observacionais em larga escala (Big Data), como os microdados do ENEM e do SAEB (que contêm milhões de registros e dezenas de covariáveis), exige técnicas de alto desempenho algorítmico. Para superar as limitações da especificação única de regressão logística tradicional, que assume linearidade aditiva e enfrenta problemas de convergência com volumes massivos, o pipeline desenvolvido compara sistematicamente a modelagem linear tradicional com algoritmos de machine learning baseados em árvores de decisão \cite{mccaffrey2004}.
+
+Para cada análise causal realizada, o escore de propensão é estimado sob dois algoritmos distintos:
+\begin{enumerate}
+    \item \textbf{Regressão Logística} (\textit{Logistic Regression}): Modelo paramétrico linear clássico utilizado como linha de base.
+    \item \textbf{Histogram-Based Gradient Boosting} (\textit{HistGradientBoostingClassifier}): Algoritmo de impulsionamento de gradiente baseado em histogramas, configurado com profundidade máxima de 6 para evitar sobreajuste. Seguindo a literatura de estimação de escores de propensão via \textit{boosted regression} \cite{mccaffrey2004}, este modelo é altamente eficiente e otimizado computacionalmente para lidar com as bases massivas do ENEM e do SAEB 2023, utilizando a técnica de discretização por caixas (\textit{binning}) dos recursos contínuos para reduzir drasticamente a complexidade temporal de treinamento de $\mathcal{O}(n \cdot \log n)$ para $\mathcal{O}(n)$, sendo ideal para milhões de observações. O algoritmo de machine learning demonstra maior capacidade de capturar interações complexas e não-lineares entre os indicadores socioeconômicos e demográficos.
+\end{enumerate}
+
+A escolha final de qual escore de propensão será adotado para a geração dos pesos $w_i$ baseia-se na qualidade do balanceamento resultante. O algoritmo estima os escores de propensão por ambas as técnicas, calcula os pesos associados e avalia a Diferença Média Padronizada ($SMD$) de todas as covariáveis no espaço de suporte comum. O classificador que entregar o \textbf{menor SMD Máximo} (isto é, que melhor reduzir a discrepância no pior cenário de desbalanceamento das covariáveis) é selecionado de forma automática para prosseguir com a estimação, assegurando que o balanceamento final atinja o critério de sucesso satisfatório de $|SMD| < 0.1$.
+
+A partir do escore selecionado, calcula-se o peso designado para cada observação $i$ por:
+
+\begin{equation}
+w_i = \frac{T_i}{e(X_i)} + \frac{1 - T_i}{1 - e(X_i)}
+\end{equation}
+
+A intuição desse mecanismo é simples: perfis incomuns recebem maior peso estatístico. Por exemplo, um aluno de baixíssima renda matriculado em uma escola de excelência tem poucas chances de estar lá. O modelo identifica essa exceção e aumenta o seu peso para equilibrar a representação daquele perfil socioeconômico dentro do grupo de tratamento. Para evitar que pesos extremos em regiões de baixa densidade de suporte comum (\textit{poor overlap}) desestabilizem as margens de erro e inflem a variância dos estimadores, foi aplicado o limite de truncamento (\textit{trimming}) dos valores de escores, fundamentado na regra ótima de corte de Crump et al. \cite{crump2009}. O escore de propensão estimado foi truncado no intervalo $[0.05, 0.95]$ para as bases do ENEM e Censo Escolar, e no intervalo $[0.01, 0.99]$ para a base do SAEB 2023.
+
+\section{Estimação Duplamente Robusta via WLS}
+
+Embora a comparação das médias ponderadas pelos pesos do IPW simples ($Y \sim T$) seja capaz de retornar o efeito de tratamento ($ATE$) sob condições ideais de especificação e suporte comum, ela é vulnerável a erros na especificação inicial do escore de propensão e a desequilíbrios residuais de balanceamento. Para garantir maior rigor científico e proteger a análise contra esses vieses, utilizou-se a estratégia de \textbf{Estimação Duplamente Robusta} (\textit{Doubly Robust WLS}), fundamentada nos estimadores duplamente robustos de Bang e Robins \cite{bang2005} e na econometria aplicada de regressões ponderadas de Angrist e Pischke \cite{angrist2009}.
+
+Nesta abordagem, além de aplicar a ponderação pelo escore de propensão ($W_i$), o modelo insere novamente o vetor de covariáveis de ajuste ($X_i$) na própria regressão final de Mínimos Quadrados Ponderados (WLS):
+
+\begin{equation}
+Y_i = \beta_0 + \beta_1 T_i + \sum_{j=1}^{K} \gamma_j X_{ij} + \epsilon_i
+\end{equation}
+
+A principal propriedade matemática desse estimador é a sua dupla robustez \cite{bang2005}: a estimativa do Efeito Causal $\beta_1$ é consistente se \textbf{pelo menos um} dos dois modelos (o modelo de escore de propensão ou a regressão final do desfecho) estiver corretamente especificado. Ademais, em cenários onde o balanceamento das covariáveis não obteve sucesso satisfatório pós-IPW devido a restrições severas de sobreposição e ao truncamento de pesos (com variáveis mantendo $|SMD| > 0.10$, como no caso do tamanho da escola $QT\_MAT\_MED$ na análise de superlotação, ou em recortes de segregação socioeconômica extrema), a inclusão das variáveis desbalanceadas diretamente na equação de desfecho ajusta linearmente o viés residual, mitigando desequilíbrios remanescentes do estimador. Para corrigir heterocedasticidades oriundas das ponderações, utilizou-se a matriz de variância robusta (HC3) \cite{angrist2009}.
+
+\section{Validação do Balanceamento (SMD) e Teste de Sensibilidade (E-value)}
+
+A qualidade do pareamento IPW foi medida pela Diferença Média Padronizada (\textit{Standardized Mean Differences} - SMD), apresentada visualmente através dos \textit{Love Plots}. Diferente dos testes de p-valor, que são excessivamente sensíveis a grandes amostras, o SMD mede o tamanho prático do desbalanceamento, removendo a distorção da escala das variáveis:
+
+\begin{equation}
+SMD = \frac{\bar{X}_{\text{Tratado}} - \bar{X}_{\text{Controle}}}{\sqrt{\frac{S^2_{\text{Tratado}} + S^2_{\text{Controle}}}{2}}}
+\end{equation}
+
+É consenso na literatura de inferência causal, conforme discutido no guia prático de Austin \cite{austin2011}, que o pareamento é bem-sucedido quando a diferença residual (SMD) de todas as variáveis de controle cai para um valor menor que $0.1$.
+
+Para lidar com a crítica de que fatores não medidos nos dados, como o empenho individual, a motivação intrínseca ou o apoio familiar extracurricular, poderiam enviesar a análise, utilizou-se sistematicamente a métrica do \textbf{E-value} desenvolvida por Mathur e VanderWeele \cite{mathur2019}. O E-value foi adotado como uma métrica de validação em todas as estimativas causais centrais deste trabalho (tanto para as 14 estimativas causais do ENEM/Censo quanto para as 5 análises do SAEB 2023). O E-value calcula qual a força de associação mínima (em termos de razão de chances ou risco relativo) que um confundidor não observado precisaria possuir simultaneamente com o tratamento e com o desfecho para anular o efeito causal encontrado ou reverter seu intervalo de confiança. O E-value atua como um indicador de sensibilidade: valores mais altos sugerem que a estimativa apresenta maior resiliência a confundimentos não medidos, ao passo que valores modestos (próximos de 1.0) sinalizam que mesmo vieses omitidos de magnitude leve a moderada seriam suficientes para deslocar o efeito causal para a nulidade.
+
+\section{Diferenças-em-Diferenças (DiD) e Efeitos Fixos Temporais}
+
+Na análise do impacto sistêmico provocado pela pandemia de COVID-19, utilizou-se o modelo de Diferenças-em-Diferenças (\textit{Difference-in-Differences} - DiD), acoplado a Efeitos Fixos \cite{angrist2009}. A técnica mediu a evolução da proficiência da rede pública de ensino (severamente afetada pela interrupção das aulas) em comparação ao desempenho da rede particular (que atuou como grupo controle), usando os anos de 2019 e 2022 como pontos de referência.
+
+\begin{equation}
+Y_{it} = \beta_0 + \beta_1 \text{Tratamento}_i + \beta_2 \text{Post}_t + \beta_3 (\text{Tratamento}_i \times \text{Post}_t) + \alpha_u + \epsilon_{it}
+\end{equation}
+
+A inclusão da variável de Efeito Fixo por Unidade Federativa ($\alpha_u$) foi utilizada para que o resultado $\beta_3$ não fosse distorcido pelas características permanentes de infraestrutura ou arrecadação de cada Estado.
+
+O pressuposto fundamental para a validade do estimador DiD é o \textbf{Pressuposto de Tendências Paralelas} (\textit{Parallel Trends Assumption}). Ele assume que, na ausência do tratamento (neste caso, a pandemia de COVID-19 e o consequente fechamento das escolas), a diferença média no desempenho entre os alunos das redes pública (tratamento) e privada (controle) teria permanecido constante ao longo do tempo.
+
+\chapter{Análise Exploratória e Diagnóstico Inicial (Censo ENEM)}
+
+Antes da aplicação dos modelos causais, a estatística descritiva demonstra a grande magnitude da desigualdade que marca a educação brasileira. A Figura~\ref{fig:kde_scores} ilustra a distribuição de densidade (Kernel) de desempenho no ENEM 2024, comparando estudantes da escola pública e particular. Essa assimetria histórica reflete a persistente desigualdade socioeconômica de renda no país, exaustivamente documentada na literatura econômica \cite{barros2007}. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/kde_scores.png}
+    \caption{Distribuição de Densidade (KDE) no ENEM 2024: A rede pública concentra os alunos em faixas de notas mais baixas, enquanto a rede privada domina as pontuações elevadas.}
+    \label{fig:kde_scores}
+\end{figure}
+
+Ao separar a esfera pública em redes municipais, estaduais e federais (Figura~\ref{fig:boxplot}), o perfil em formato \textit{boxplot} confirma que a rede Federal desponta como um setor de excelência. Seu agrupamento de notas assemelha-se estatisticamente ao das escolas particulares, enquanto a rede estadual permanece concentrada nas faixas de menor proficiência.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/boxplot_escola_2024.png}
+    \caption{Notas por Esfera de Ensino (2024): A mediana de desempenho dos Institutos Federais afasta-se de forma acentuada das médias estaduais, competindo diretamente com a rede particular.}
+    \label{fig:boxplot}
+\end{figure}
+
+A Figura~\ref{fig:heatmap} exibe as correlações entre as quatro áreas de conhecimento do exame e a nota de Redação. Nota-se uma forte dependência mútua (próxima a $0.80$) entre o caderno de Linguagens e o de Ciências Humanas, explicada pela alta demanda de interpretação textual exigida em ambos. Sendo uma prova com regras lógicas mais bem delimitadas e com forte dependência do currículo escolar básico, a prova de Matemática foi escolhida como variável de desfecho principal ($Y$) nas estimações causais do estudo.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/heatmap_notas_2022.png}
+    \caption{Matriz de Correlações Interdisciplinares (2023): O forte alinhamento entre Ciências Humanas e Linguagens consolidou a opção pela prova de Matemática como a melhor métrica para mensurar o raciocínio analítico.}
+    \label{fig:heatmap}
+\end{figure}
+
+\chapter{Desigualdades Socioeconômicas na Família (Evidências do ENEM)}
+
+O ambiente escolar costuma refletir assimetrias originadas na estrutura domiciliar do aluno, conforme apontado desde o seminal Relatório Coleman \cite{coleman1966}. Para mensurar a performance da escola de forma justa, é necessário que o modelo filtre primeiro os impactos gerados pelo lar. Esta seção investiga essas desigualdades estruturais com base nos dados do ENEM 2023.
+
+\section{O Papel da Escolaridade Materna (Capital Cultural)}
+
+A identificação do impacto causal do capital cultural materno ($T$) na proficiência ($Y$) exige o controle por fatores relevantes. Mães com maior escolaridade tendem a possuir maior renda familiar e a matricular seus filhos em escolas particulares de melhor desempenho. Sob a ótica temporal da teoria de grafos de Pearl \cite{pearl2009}, cabe ressaltar que a escolaridade da mãe precede e influencia causalmente a renda familiar atual e a escolha da escola privada ($\text{Mãe Superior} \rightarrow \text{Renda} \rightarrow \text{Escola Privada} \rightarrow \text{Nota}$), de modo que a renda e a rede de ensino atuam não apenas como confundidores, mas também como mediadores. Portanto, ao condicionar pelo conjunto de covariáveis $X = \{\text{Renda Familiar}, \text{Tipo de Rede}\}$, bloqueia-se o canal financeiro mediador para estimar especificamente o \textbf{Efeito Direto Controlado} (\textit{Controlled Direct Effect} - CDE) do capital cultural materno sobre o aprendizado, e não o seu efeito total.
+
+Teorias de reprodução social e formação de habilidades, como as defendidas por Bourdieu e Passeron \cite{bourdieu1990} e Heckman \cite{heckman2006}, indicam que o hábito da leitura, o estímulo acadêmico e o desenvolvimento de capacidades cognitivas iniciais estão profundamente ligados à bagagem cultural e econômica recebida em casa. No entanto, nos dados observacionais, a escolaridade da mãe possui forte correlação com a renda da família. Medir o benefício do diploma materno sem controles causaria um erro metodológico, pois misturaria o incentivo cultural com a facilidade financeira da família em matricular o aluno na rede privada.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} Para bloquear o canal estritamente financeiro, a análise controlou os dados por \textbf{Faixa de Renda Familiar (\texttt{RENDA\_NUM}) e Rede de Ensino (\texttt{ESCOLA\_PRIVADA})}. Com a reponderação do IPW, a comparação assegura que mães com nível superior e mães sem diploma universitário pertençam exatamente à mesma faixa de renda e tenham filhos matriculados no mesmo perfil de instituição.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_mae.png}
+    \caption{Suporte Comum: As distribuições evidenciam a existência de alunos de mesmos perfis de renda com mães de níveis de instrução distintos.}
+    \label{fig:sup_mae}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_mae.png}
+    \caption{Love Plot (SMD): Após o cálculo do IPW, a enorme diferença de Renda e perfis de escola recua para $SMD < 0.1$, permitindo uma comparação limpa.}
+    \label{fig:love_mae}
+\end{figure}
+
+Com as variáveis equalizadas, estima-se que possuir uma mãe com Ensino Superior adiciona um ganho formativo direto controlado de $\hat{ATE} = +0.2501$ desvios-padrão em Matemática ($p < 0.0001$, IC 95\%: $[0.2465, 0.2537]$, E-value: $1.82$).
+
+\section{O Prejuízo da Extrema Pobreza}
+
+O estudo do impacto causal da miséria extrema ($T$, definida como famílias sem renda declarada na faixa \texttt{Q006 = A}) sobre a proficiência ($Y$) requer o bloqueio de caminhos de confusão socioeconômica e cultural. A extrema pobreza correlaciona-se fortemente com um menor capital cultural familiar (representado pela baixa escolaridade materna, \texttt{MAE\_SUPERIOR}) e com a quase total ausência de matrículas na rede particular (\texttt{Escola\_Privada}). Para estimar o efeito líquido da vulnerabilidade material extrema (como insegurança alimentar e estresse domiciliar) sobre os candidatos que compareceram ao exame, o critério backdoor orienta o ajuste pelo conjunto de covariáveis $X = \{\text{Escolaridade Materna}, \text{Tipo de Escola}\}$.
+
+A insegurança alimentar e as más condições de moradia afetam a trajetória escolar muito antes do momento da prova, de acordo com o modelo de formação de habilidades de Heckman \cite{heckman2006}.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} O modelo estimou o escore de propensão controlando pelas variáveis de \textbf{Escolaridade Materna (\texttt{MAE\_SUPERIOR}) e Rede de Ensino (\texttt{Escola\_Privada})}. Conforme evidenciado nas Figuras~\ref{fig:sup_pobre} e~\ref{fig:love_pobre}, devido à severa segregação socioeconômica dos candidatos em extrema pobreza, os escores de propensão atingem o limite de truncamento de $0.05$ \cite{crump2009}, fazendo com que a ponderação IPW isolada reduza apenas parcialmente o desbalanceamento (mantendo $SMD \approx 0.33$ para \texttt{Escola\_Privada} e $SMD \approx 0.55$ para \texttt{MAE\_SUPERIOR}). Por essa razão, a estimação final recorre ao modelo \textbf{WLS Duplamente Robusto} (Seção~2.5), reincluindo as categorias completas de escolaridade materna (\texttt{C(Q002)}) e tipo de escola (\texttt{C(TP\_ESCOLA)}) diretamente na equação de desfecho para absorver linearmente esse desbalanceamento residual.
+
+A regressão atestou resultados severos. Em relação ao absenteísmo, o modelo logístico indicou que alunos na faixa de extrema pobreza possuem razão de chances $1.21$ vezes maior de faltar ao exame em comparação aos pares de melhor situação financeira ($p < 0.0001$). Entre aqueles que efetivamente fazem a prova, a estimação duplamente robusta mediu uma queda direta de $\hat{ATE} = -0.4076$ desvios-padrão em Matemática ($p < 0.0001$, IC 95\%: $[-0.4122, -0.4030]$, E-value: $2.26$), indicando que a falta de recursos básicos é uma das principais barreiras da educação básica.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_pobreza.png}
+    \caption{Suporte Comum: Calibração amostral no limiar de renda das famílias mais vulneráveis, evidenciando concentração próxima ao limite de truncamento ($0.05$).}
+    \label{fig:sup_pobre}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_pobreza.png}
+    \caption{Love Plot: Desbalanceamento residual pós-IPW decorrente do truncamento de pesos, controlado linearmente na etapa WLS Duplamente Robusta.}
+    \label{fig:love_pobre}
+\end{figure}
+
+\section{O Acesso ao Computador Pessoal}
+
+A análise do efeito do computador pessoal ($T$) no aprendizado ($Y$) é suscetível a confundimento devido ao nível socioeconômico da família (\texttt{Renda\_Num}), escolaridade da mãe (\texttt{MAE\_SUPERIOR}) e tipo de rede de ensino (\texttt{ESCOLA\_PRIVADA}). Famílias com melhor poder aquisitivo e cujos filhos frequentam escolas com maior disponibilidade de recursos têm maior probabilidade de adquirir um computador e oferecer melhores condições de estudo. Sob o critério backdoor, o ajuste pelas covariáveis $X = \{\text{Renda}, \allowbreak \text{Escolaridade materna}, \allowbreak \text{Rede de ensino}\}$ ajuda a bloquear os efeitos das portas dos fundos para estimar o efeito condicional médio (CATE) restrito aos estratos de renda média-baixa.
+
+Estudos descritivos sobre acesso à tecnologia frequentemente cometem o erro de associar o uso do computador diretamente ao bom desempenho sem notar que computadores são artigos caros, comprados majoritariamente por famílias de maior poder aquisitivo.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} A fim de evitar violações da validade matemática, a amostra foi restrita apenas para alunos das classes socioeconômicas Média-Baixa (Classes C, D, E). Dentro deste recorte, o modelo controlou rigorosamente a \textbf{Renda específica (\texttt{Renda\_Num}), a Escolaridade Materna (\texttt{MAE\_SUPERIOR}) e a Rede de Ensino (\texttt{ESCOLA\_PRIVADA})}. A comparação opôs estudantes que estudam com acesso a um Computador ou Notebook em casa frente àqueles que dependem exclusivamente de telefones celulares.
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_pc.png}
+    \caption{Suporte Comum: Verifica que é possível achar famílias da mesma classe econômica que fizeram diferentes escolhas sobre o equipamento eletrônico.}
+    \label{fig:sup_pc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_pc.png}
+    \caption{Love Plot: Nivelamento claro do poder aquisitivo no interior da classe de renda analisada.}
+    \label{fig:love_pc}
+\end{figure}
+
+Equalizando a renda familiar pelos cálculos do IPW (Figuras~\ref{fig:sup_pc} e~\ref{fig:love_pc}), a análise revelou que possuir de fato o equipamento aumenta a capacidade de aprendizado prático e eleva o rendimento na prova em $\hat{CATE} = +0.2909$ desvios-padrão ($p < 0.0001$, IC 95\%: $[0.2866, 0.2952]$, E-value: $1.93$). É importante destacar que essa estimativa é condicional e válida estritamente para o subgrupo de estudantes das classes socioeconômicas Média-Baixa (C, D, E), impedindo uma generalização de efeito populacional irrestrito (\textit{overclaiming}). Esse resultado fornece forte evidência de que a tela do celular não oferece as mesmas condições de aprofundamento analítico e foco que uma estrutura dedicada de computação permite aos estudantes das classes socioeconômicas média-baixa.
+
+\section{Fadiga e Concentração (Superlotação Habitacional)}
+
+A superlotação domiciliar ($T$) e o desempenho do estudante ($Y$) são influenciados conjuntamente por fatores como a faixa de renda familiar total (\texttt{Renda\_Num}, codificada a partir de \texttt{Q006}), a escolaridade materna (\texttt{MAE\_SUPERIOR}) e o tipo de rede de ensino (\texttt{ESCOLA\_PRIVADA}). Domicílios maiores e mais adensados ocorrem com maior frequência em estratos sociais de menor renda e escolaridade. Sob o critério backdoor, o ajuste pelas covariáveis $X = \{\text{Faixa de Renda Familiar}, \allowbreak \text{Escolaridade materna}, \allowbreak \text{Tipo de Rede}\}$ ajuda a bloquear os caminhos espúrios de seleção social, auxiliando a isolar a perda atribuível ao adensamento domiciliar e à menor disponibilidade de recursos e espaço por morador.
+
+O sucesso escolar depende também das condições de repouso e de espaço da residência. A modelagem testou o impacto sofrido por alunos que enfrentam cenários de superlotação, definidos de acordo com o questionário socioeconômico do ENEM como domicílios com mais de cinco moradores convivendo sob o mesmo teto (\texttt{Q005 > 5}).
+
+\textbf{Estratégia Causal (Variáveis de Controle):} O cálculo inseriu controles sobre a \textbf{Faixa de Renda Familiar Total (\texttt{Renda\_Num}), Tipo de Gestão da Escola e Escolaridade da Mãe}. O objetivo foi comparar famílias na mesma faixa de orçamento total, isolando a consequência do adensamento residencial, do ruído e da falta de privacidade.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_fadiga.png}
+    \caption{Suporte de Estabilidade (Fadiga): Avaliação das áreas de sobreposição para residências adensadas e arranjos tradicionais.}
+    \label{fig:sup_fadiga}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_fadiga.png}
+    \caption{Love Plot: Correção do desbalanceamento da renda no cálculo de superlotação.}
+    \label{fig:love_fadiga}
+\end{figure}
+
+Após alinhar as realidades socioeconômicas dos grupos, constatou-se que a dificuldade de manter um ambiente doméstico adequado à concentração gera perdas substanciais de aprendizado, provocando uma queda na proficiência em Matemática estimada em $\hat{ATE} = -0.2206$ desvios-padrão ($p < 0.0001$, IC 95\%: $[-0.2252, -0.2159]$, E-value: $1.74$).
+
+\section{O Viés de Gênero: O Impacto da União Conjugal Precoce}
+
+A disparidade de gênero na união estável precoce ($T$) sobre a proficiência ($Y$) pode ser confundida pela trajetória socioeconômica e educacional prévia. Para isolar o efeito e obter estimativas comparáveis, o modelo exige controles por renda familiar, capital cultural materno, tipo de escola e histórico de conclusão. Sob o critério backdoor, o ajuste pelas covariáveis $X = \{\text{Renda}, \allowbreak \text{Escolaridade materna}, \allowbreak \text{Tipo de Rede}, \allowbreak \text{Tempo de conclusão}\}$ ajuda a bloquear caminhos alternativos de perturbação no histórico escolar prévio.
+
+Estudos de sociologia \cite{gerson2002} indicam que o trabalho doméstico e os cuidados com a família afetam os jovens de sexos diferentes de maneira muito desigual. A pesquisa explorou essa assimetria medindo o rendimento de jovens adultos e adolescentes que já viviam em casamento ou união estável. O modelo evitou comparar casados com solteiros para não introduzir viés de idade; a comparação foi feita estritamente entre homens e mulheres que já eram casados.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} Adicionaram-se controles baseados na \textbf{Renda Familiar Total, Escolaridade da Mãe, Rede de Ensino e Tempo Transcorrido desde a Conclusão do Ensino Médio (\texttt{ANO\_CONCLUIU\_NUM})}. Essa restrição permitiu que a análise comparasse homens e mulheres casados com exatamente o mesmo intervalo de anos de afastamento das salas de aula.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_casamento.png}
+    \caption{Suporte Comum: Cônjuges equalizados pelo tempo de evasão e renda familiar.}
+    \label{fig:sup_casamento}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_casamento.png}
+    \caption{Love Plot (Matrimônio): Equalização da ausência acadêmica pregressa em ambos os sexos.}
+    \label{fig:love_casamento}
+\end{figure}
+
+Os resultados ilustraram o peso das assimetrias de gênero. Sob a ótica do modelo estimado, ser mulher casada está associado a um diferencial negativo no rendimento em Matemática de $\hat{ATE} = -0.3080$ desvios-padrão em relação aos homens casados de mesmo perfil de renda e tempo de saída da escola ($p < 0.0001$, IC 95\%: $[-0.3479, -0.2682]$, E-value: $1.98$).
+
+Do ponto de vista metodológico e econométrico, duas ressalvas fundamentais qualificam esse coeficiente. Em primeiro lugar, atributos demográficos não-manipuláveis como o gênero desafiam o postulado estrito de manipulabilidade do Modelo de Rubin (\textit{``no causation without manipulation''} \cite{holland1986}), de modo que a estimativa mede uma disparidade condicional associada aos papéis sociais de gênero, e não o efeito mecânico de uma intervenção experimental. Em segundo lugar, como a comparação é realizada diretamente entre mulheres casadas e homens casados na prova de Matemática, o diferencial de $-0.3080$ desvios-padrão reflete a composição de dois fenômenos: (i) o hiato basal de gênero (\textit{gender gap}) historicamente observado na prova de Matemática do ENEM mesmo entre estudantes solteiros, e (ii) a penalidade adicional imposta pela divisão assimétrica do trabalho reprodutivo e doméstico dentro do casamento precoce.
+
+\chapter{O Efeito da Instituição Escolar e Infraestrutura}
+
+Avaliadas as desigualdades enraizadas na casa do estudante, a pesquisa passou a testar a capacidade mitigadora do Estado através da dependência administrativa e da infraestrutura das escolas. Para isso, os modelos causais foram desenhados sob duas abordagens de dados distintas:
+
+\begin{enumerate}
+    \item \textbf{Modelos com Dados Exclusivos do ENEM}: As estimativas de dependência administrativa, especificamente o efeito da \textbf{Escola Privada} e o bônus de desempenho dos \textbf{Institutos Federais}, foram calculadas utilizando apenas as variáveis cadastrais escolares que já constam nativamente nos microdados do ENEM 2023 (como \texttt{TP\_ESCOLA} e \texttt{TP\_DEPENDENCIA\_ADM\_ESC}). Nesses casos, a inferência causal e o pareamento por escore de propensão baseiam-se inteiramente nos registros individuais dos próprios candidatos inscritos.
+    \item \textbf{Modelos Integrando ENEM e Censo Escolar}: As análises que envolvem o ambiente físico, organizacional e geográfico das escolas, como o efeito da \textbf{Escola Rural}, das \textbf{Bibliotecas}, dos \textbf{Laboratórios de Ciências e Informática}, das \textbf{Quadras/Refeitórios}, da \textbf{Superlotação Escolar} e dos \textbf{Grêmios Estudantis}, foram viabilizadas através do cruzamento (\textit{linkage}) dos microdados do ENEM 2024 com o Censo Escolar da Educação Básica 2024 do INEP, pareando o código da escola (\texttt{CO\_ESCOLA} do ENEM) com o código da entidade no Censo (\texttt{CO\_ENTIDADE}).
+\end{enumerate}
+
+\section{As Limitações em Medir a Escola Privada}
+
+As médias estatísticas simples sempre apontam o setor privado com as maiores pontuações. Na nossa regressão causal duplamente robusta, ao adicionar variáveis de proteção (\textbf{Faixa de Renda Familiar, Escolaridade Materna e Controle por Estado}), constatamos um distanciamento estimado na casa de $\hat{ATE} = +0.4823$ desvios-padrão em Matemática (IC 95\%: $[0.4748, 0.4899]$, E-value: $2.48$) e $+0.5669$ desvios-padrão na Prova de Redação (IC 95\%: $[0.5601, 0.5738]$, E-value: $2.74$) a favor dos estudantes da rede particular ($p < 0.0001$). 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_privada.png}
+    \caption{Suporte Comum: As bases evidenciam o descompasso entre a elite educacional pública e a base de alunos de escola privada.}
+    \label{fig:sup_privada}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_privada.png}
+    \caption{Love Plot: Calibragem estatística na margem da renda observada, evidenciando desbalanceamento residual devido à segregação extrema entre as redes.}
+    \label{fig:love_privada}
+\end{figure}
+
+Contudo, é fundamental destacar os limites matemáticos e metodológicos desse número. Em primeiro lugar, a análise conjunta das Figuras~\ref{fig:sup_privada} e~\ref{fig:love_privada} comprova empiricamente a severidade da segregação socioeconômica entre as redes pública e privada no Brasil: como há pouquíssima sobreposição nos extremos de renda e os pesos sofrem truncamento em $[0.05, 0.95]$ \cite{crump2009}, nem mesmo a ponderação IPW consegue reduzir o desbalanceamento abaixo do limiar estrito de $0.1$ (restando $SMD \approx 0.22$ em \texttt{Escolaridade\_Mae} e $SMD \approx 0.26$ em \texttt{Renda\_Num}, o que exige o ajuste linear complementar do WLS Duplamente Robusto). Em segundo lugar, muitos alunos de baixa renda que estudam em escolas particulares só conseguem a vaga porque são aprovados em rigorosos exames de seleção para bolsas de estudo, possuindo dedicação e motivação intrínseca não mensuradas nos dados. Essa dupla limitação demonstra os riscos de comparar diretamente as redes pública e privada e justifica a decisão metodológica de focar exclusivamente na rede pública nas análises do SAEB (Capítulo~7).
+
+\section{O Isolamento Geográfico: A Defasagem da Escola Rural}
+
+Para medir as dificuldades de estudar em regiões agrícolas, compararam-se escolas localizadas em zonas rurais (\texttt{TP\_LOCALIZACAO == 2}) com escolas urbanas a partir do cruzamento entre o ENEM 2024 e o Censo Escolar 2024.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} O modelo controlou os dados por \textbf{Dependência Administrativa (\texttt{TP\_DEPENDENCIA}), Estado da Federação (\texttt{SG\_UF\_ESC}) e Existência de Biblioteca (\texttt{IN\_BIBLIOTECA})}. Como as escolas rurais estão quase integralmente concentradas nas redes públicas estadual e municipal (com raríssima presença de escolas privadas no campo), o truncamento dos pesos IPW mantém um desbalanceamento residual em \texttt{TP\_DEPENDENCIA} ($SMD \approx 0.45$ na Figura~\ref{fig:love_rural}). Para neutralizar essa diferença estrutural de rede, a estimação utilizou a especificação \textbf{WLS Duplamente Robusta}, incluindo diretamente efeitos fixos de dependência administrativa (\texttt{C(TP\_DEPENDENCIA)}) e de infraestrutura básica (\texttt{C(IN\_BIBLIOTECA)}) na regressão final de desfecho.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_rural.png}
+    \caption{Suporte Comum: Sobreposição de escores de propensão entre escolas em zonas urbanas e rurais.}
+    \label{fig:sup_rural}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_rural.png}
+    \caption{Love Plot: Redução do desbalanceamento em biblioteca e resíduo em dependência administrativa (controlado linearmente via WLS Duplamente Robusto).}
+    \label{fig:love_rural}
+\end{figure}
+
+Com o cenário ajustado pelo estimador duplamente robusto, estudar em uma escola rural associou-se a uma queda na nota equivalente a $\hat{ATE} = -0.2326$ desvios-padrão em Matemática ($p < 0.0001$, IC 95\%: $[-0.2406, -0.2246]$, E-value: $1.78$). Essa diferença expõe os impactos negativos do isolamento geográfico na logística de transporte, conectividade e atração de professores para o interior.
+
+\section{Os Institutos Federais}
+
+Para avaliar a excelência dos Institutos Federais (IFs), a rede particular foi retirada da análise, restringindo a amostra às redes públicas (Federal vs. Estadual e Municipal). O cálculo do Propensity Score equilibrou expressivamente as diferenças observadas de renda e escolaridade da mãe (Figura~\ref{fig:love_if}), e o leve resíduo remanescente em \texttt{Escolaridade\_Mae} ($SMD \approx 0.16$) foi absorvido na etapa linear do modelo WLS Duplamente Robusto, resultando em um ganho de $\hat{ATE} = +0.6472$ desvios-padrão em favor do ensino federal em comparação com o ensino público comum (IC 95\%: $[0.6361, 0.6584]$, E-value: $3.00$).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/suporte_comum_if.png}
+    \caption{Suporte Comum: Alunos da Rede Federal comparados diretamente com a rede estadual e municipal.}
+    \label{fig:sup_if}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_if.png}
+    \caption{Love Plot: Controle do viés de famílias mais ricas que conseguem vagas na rede federal.}
+    \label{fig:love_if}
+\end{figure}
+
+Para lidar com a dúvida de que os IFs apresentem notas altas unicamente porque selecionam os melhores alunos através de exames de admissão, aplicou-se a análise de sensibilidade do E-value. O resultado foi de \textbf{$E \approx 3.00$}. Isso significa que, para deslocar o efeito causal para a nulidade, características omitidas dos alunos (como histórico de desempenho prévio ou apoio familiar direcionado) precisariam exercer uma força de associação com o tratamento e com o desfecho de pelo menos $3.00$ em termos de risco relativo. Essa métrica indica uma robustez metodológica razoável para a rede federal, exigindo uma força de seleção não-observada considerável para desvalidar o ganho de proficiência estimado.
+
+\section{O Retorno de Infraestruturas Específicas}
+
+Na análise individual dos prédios escolares, a literatura educacional brasileira destaca que a disponibilidade de insumos físicos interage fortemente com o contexto socioeconômico e o nível de recursos da rede de ensino, conforme demonstrado por Albernaz, Ferreira e Franco \cite{albernaz2002} e Alves e Soares \cite{alves2013}. Para isolar o retorno líquido de cada equipamento escolar, os modelos filtraram as diferenças regionais e institucionais usando \textbf{Efeitos Fixos por Estado (\texttt{SG\_UF\_ESC}), Dependência Administrativa (\texttt{TP\_DEPENDENCIA}) e Localização Urbana/Rural (\texttt{TP\_LOCALIZACAO})}. 
+
+Inicialmente, a base bruta sugeria que escolas com biblioteca tinham notas menores. Porém, a modelagem causal revelou tratar-se de um viés de confusão: quando se controla simultaneamente pela rede administrativa, localização e demais infraestruturas básicas (água potável, internet para aprendizagem e laboratório de ciências) via WLS Duplamente Robusto, a presença de \textbf{Biblioteca Escolar} (\texttt{IN\_BIBLIOTECA}) demonstrou um ganho líquido de $\hat{ATE} = +0.0811$ desvios-padrão em Matemática (IC 95\%: $[0.0748, 0.0874]$, E-value: $1.36$), e os \textbf{Laboratórios de Ciências} acrescentaram $\hat{ATE} = +0.0789$ desvios-padrão ao aprendizado em Ciências da Natureza (IC 95\%: $[0.0742, 0.0836]$, E-value: $1.36$).
+
+Adicionalmente, estimou-se o impacto causal da existência de \textbf{Laboratórios de Informática} nas dependências das escolas. Sob modelagem duplamente robusta, o acesso ao laboratório de informática associou-se a um acréscimo de $\hat{ATE} = +0.0300$ desvios-padrão nas notas de Matemática ($p < 0.0001$, IC 95\%: $[0.0253, 0.0346]$, E-value: $1.20$). Esse resultado, embora de magnitude modesta, aponta para o papel complementar da inclusão digital escolar, dialogando com pesquisas sobre o uso de computadores como ferramentas de suporte pedagógico no Brasil \cite{sprietsma2012}, exigindo um confundidor não-medido com associação de risco relativo $1.20$ para deslocar a estimativa para a nulidade. De forma semelhante, a existência de uma infraestrutura voltada ao bem-estar físico (medida pela presença conjunta de \textbf{Quadra de Esportes e Refeitório}) gerou um bônus causal de $\hat{ATE} = +0.0362$ desvios-padrão (IC 95\%: $[0.0321, 0.0403]$, E-value: $1.22$), demonstrando a relevância de ambientes de acolhimento físico na aprendizagem \cite{alves2013}.
+
+O estudo encontrou resultados particularmente reveladores associados à \textbf{Superlotação Escolar}. Em um modelo inicial controlando apenas dependência administrativa, estado e localização, escolas com mais de 35 alunos por professor no Ensino Médio demonstraram um efeito positivo espúrio de $\hat{ATE} = +0.0472$ desvios-padrão (IC 95\%: $[0.0301, 0.0642]$), sinalizando que salas cheias atuavam como \textit{proxy} para escolas urbanas de alta demanda e centralidade. No entanto, ao conduzir uma análise de sensibilidade com controles adicionais no nível de escola (porte da escola medido por \texttt{QT\_MAT\_MED}, escore de infraestrutura física de 0 a 6 e renda média escolar/\texttt{Escola\_INSE}) sob especificação duplamente robusta (Figura~\ref{fig:love_lota}), o efeito inverteu o sinal e tornou-se estatisticamente significante e negativo: $\hat{ATE}_{sens} = -0.0396$ desvios-padrão (IC 95\%: $[-0.0560, -0.0233]$, E-value: $1.23$, $p < 0.0001$). É importante ressaltar que o E-value de $1.23$ é de magnitude leve, revelando que a associação é sensível a pequenos vieses de seleção omitidos. Sob essa cautela epistêmica, a estimativa sugere que o adensamento excessivo de estudantes por docente, quando adequadamente isolado dos determinantes de atração e porte escolar, associa-se a um prejuízo no aprendizado.
+
+Por fim, avaliou-se o indicador institucional de presença de \textbf{Grêmio Estudantil} (\texttt{IN\_ORGAO\_GREMIO\_ESTUDANTIL}), controlando por dependência administrativa, unidade federativa e localização urbana/rural via WLS Duplamente Robusto. A existência de grêmio associou-se a um acréscimo de $\hat{ATE} = +0.0918$ desvios-padrão em Matemática ($p < 0.0001$, IC 95\%: $[0.0866, 0.0970]$, E-value: $1.39$). Cabe destacar, contudo, uma distinção substantiva na interpretação desse coeficiente: diferentemente de laboratórios ou bibliotecas, o Grêmio Estudantil não constitui um insumo físico direto de ensino, mas atua como uma variável \textit{proxy} de gestão escolar democrática, clima organizacional participativo e engajamento prévio do corpo discente. Assim, sua magnitude superior à de insumos físicos reflete em parte a autoseleção de comunidades escolares mais articuladas e participativas.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/love_plot_superlota.png}
+    \caption{Love Plot: Ajuste das discrepâncias entre escolas com salas adequadas e superlotadas (incluindo porte e INSE escolar).}
+    \label{fig:love_lota}
+\end{figure}
+
+\section{Síntese Relacional de Causalidades (Forest Plot)}
+
+O resumo comparativo de todas as 14 estimativas causais quantitativas obtidas na base integrada ENEM/Censo Escolar está apresentado visualmente no \textit{Forest Plot} (Figura~\ref{fig:forest}). A visualização conjunta permite estabelecer uma hierarquia clara de magnitudes entre as dimensões analisadas nos Capítulos~4 e~5. No polo positivo, destacam-se os modelos institucionais completos — liderados pelos Institutos Federais ($\hat{ATE} = +0.6472$ desvios-padrão) e pela rede privada ($\hat{ATE} = +0.5669$ em Redação e $+0.4823$ em Matemática) — seguidos pelo efeito condicional do acesso domiciliar ao computador pessoal nas classes C, D e E ($\hat{CATE} = +0.2909$ desvios-padrão). Em contraste, os insumos físicos escolares isolados (biblioteca, laboratórios de ciências e informática, quadra/refeitório) apresentam retornos positivos porém mais modestos, variando entre $+0.0300$ e $+0.0811$ desvios-padrão. No polo negativo, as privações socioeconômicas e geográficas severas — como a extrema pobreza ($\hat{ATE} = -0.4076$), a disparidade de gênero no casamento precoce ($\hat{ATE} = -0.3080$), o isolamento da escola rural ($\hat{ATE} = -0.2326$) e a superlotação domiciliar ($\hat{ATE} = -0.2206$) — impõem perdas que superam em várias vezes o ganho isolado de qualquer equipamento escolar individual, demonstrando que a infraestrutura física, embora relevante, não compensa sozinha a ausência de suporte socioeconômico e de gestão institucional integrada.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth]{output_tcc/forest_plot_sintese.png}
+    \caption{Forest Plot: Panorama visual dos efeitos causais isolados através da base Censo/ENEM (Ponderações WLS-IPW e Intervalos de Confiança 95\%).}
+    \label{fig:forest}
+\end{figure}
+
+\chapter{O Impacto da Pandemia de COVID-19 (DiD: 2019 vs 2022)}
+
+Com o fechamento das escolas durante a crise sanitária da COVID-19, o modelo de pesquisa transversal foi substituído pela técnica temporal de \textit{Difference-in-Differences} (DiD) com Efeitos Fixos estaduais \cite{angrist2009}. O objetivo foi isolar o impacto do choque pandêmico comparando o desempenho de 2019 (período pré-crise) com o de 2022 (pós-crise imediata).
+
+\begin{equation}
+Y_{it} = \beta_0 + \beta_1 \text{is\_private}_i + \beta_2 \text{Post}_t + \beta_3 (\text{is\_private}_i \times \text{Post}_t) + \alpha_u + \epsilon_{it}
+\end{equation}
+
+Embora a suspensão prolongada das aulas presenciais tenha atingido de forma muito mais severa a rede pública de ensino, a Equação~(6.1) parametriza a variável indicadora na rede privada ($\text{is\_private}_i = 1$ para escolas particulares e $0$ para escolas públicas), controlando por efeitos fixos de Unidade Federativa ($\alpha_u$). Desse modo, o coeficiente de interação ($\beta_3$) mensura diretamente o alargamento relativo do diferencial de desempenho entre as duas redes. Os resultados revelaram um aprofundamento significativo do abismo educacional pré-existente: estimou-se um ganho relativo adicional a favor da rede privada de $\hat{\beta}_3 = +0.2800$ desvios-padrão causais ($p < 0.0001$, IC 95\%: $[0.2718, 0.2883]$), evidenciando o impacto regressivo da crise sobre o alunado público, o que converge com as evidências de perda de aprendizado e ampliação das desigualdades educacionais na literatura nacional pós-pandemia, como constatado no estudo de Lichand et al. \cite{lichand2022}.
+
+A validade do estimador DiD baseia-se no pressuposto de tendências paralelas. Evidências consolidadas na literatura e nas séries históricas do INEP pré-2019 fornecem suporte empírico de estabilidade e paralelismo macroestrutural no diferencial entre as redes antes da crise sanitária, tornando o estimador DiD uma abordagem contrafactual plausível para o choque assimétrico da pandemia. A quebra drástica observada no diferencial em 2022 pode, sob esta hipótese, ser associada ao efeito causal das perturbações educacionais e do fechamento prolongado das escolas públicas.
+
+No que se refere à evasão escolar (desfecho binário de absenteísmo), o choque pandêmico atuou de forma decisiva na vulnerabilidade extrema. A estimativa logística de interação apontou que o choque pandêmico multiplicou a chance de um aluno na extrema pobreza faltar à prova por um fator causal adicional de $1.34$ vezes ($p < 0.0001$, IC 95\%: $[1.30, 1.38]$), evidenciando a barreira imposta pela vulnerabilidade alimentar e material durante o isolamento social.
+
+\chapter{Determinantes da Trajetória Escolar e Qualidade Docente: Evidências do SAEB 2023}
+
+Para confirmar a persistência dos determinantes de aprendizado ao longo de toda a trajetória escolar, o método de \textit{Inverse Probability Weighting} (IPW) foi aplicado para analisar os microdados do \textbf{Sistema de Avaliação da Educação Básica (SAEB 2023)}, examinando os alunos do 3º ano do Ensino Médio.
+
+\section{Estratégia de Identificação Causal e Suporte Comum}
+
+Para respeitar as regras da econometria e evitar comparações injustas com os colégios de elite, todas as análises desta etapa focaram unicamente na Rede Pública de Ensino (escolas Estaduais e Municipais). 
+
+A estimação do escore de propensão seguiu a estratégia comparativa e dinâmica detalhada na Seção~\ref{sec:ipw_propensity}, confrontando a Regressão Logística e o \textit{HistGradientBoostingClassifier}. Para os microdados do SAEB 2023, o pipeline selecionou de forma automatizada o algoritmo com melhor desempenho no balanceamento das covariáveis específicas ao nível de cada tratamento — ajustando por \texttt{INSE\_ALUNO}, \texttt{Escolaridade\_Mae} e \texttt{Localizacao\_Urbana} (acrescidos de \texttt{Sexo\_Masculino} na análise do trabalho adolescente) para os determinantes ao nível do aluno (Seções~7.2 a~7.4), e por \texttt{INSE\_ALUNO} e \texttt{Localizacao\_Urbana} para os indicadores de qualificação docente agregados ao nível da escola/turma (Seções~7.5 e~7.6) —, alcançando o limiar satisfatório de $|SMD| < 0.1$ em todos os tratamentos avaliados.
+
+Diante dessa grande base de dados (com cerca de 1,9 milhão de registros), o estudo utilizou a \textbf{Estimação via Mínimos Quadrados Ponderados (\textit{WLS})}. Isso significa que as variáveis de confusão (como Renda e Estudo da mãe) serviram para calcular os pesos do IPW que reponderam a equação final do desfecho:
+\begin{equation}
+Y = \beta_0 + \beta_1 T + \epsilon
+\end{equation}
+Esse processo protege os resultados finais contra erros pontuais. Todos os Efeitos Causais (ATE) descritos abaixo alcançaram o balanceamento satisfatório ($|SMD| < 0.1$) e alta validade estatística ($p < 0.0001$).
+
+\section{O Efeito Cognitivo a Longo Prazo da Educação Infantil}
+
+Para entender as bases da formação do aluno, avaliamos os estudantes do 3º ano do Ensino Médio que relataram ter frequentado creche ou pré-escola até os cinco anos de idade. A literatura indica que estímulos nessa fase da infância geram capacidades sólidas que duram por muito tempo, conforme formulado por Heckman \cite{heckman2006}, achados que encontram correspondência direta nas estimativas causais e longitudinais para o cenário brasileiro de Felício e Vasconcellos \cite{felicio2007} e Reyna, Silva e Lírio \cite{reyna2019}.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} As vagas em creches costumam ser mais acessíveis a famílias estáveis e urbanas. Portanto, a regressão precisou ser controlada pelo \textbf{Índice de Nível Socioeconômico (INSE), Escolaridade da Mãe e Localização (Urbana/Rural)}. A ideia aqui é clara: como mães de melhor condição financeira buscam creches mais cedo, se não usássemos os controles, o modelo poderia levar a concluir erroneamente que ``quem vai à creche vai bem na escola apenas porque é mais rico''.
+
+Para confirmar a precisão do método, a Figura~\ref{fig:saeb_sup_infantil} exibe a área de Suporte Comum, enquanto o \textit{Love Plot} na Figura~\ref{fig:saeb_love_infantil} mostra que as variáveis de nível socioeconômico e escolaridade da mãe foram perfeitamente equilibradas nos dois grupos comparados.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_suporte_comum_educacao_infantil.png}
+    \caption{Suporte Comum (SAEB): Confirma a comparabilidade estatística entre alunos de mesmos perfis que cursaram, ou não, o ensino infantil.}
+    \label{fig:saeb_sup_infantil}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_love_plot_educacao_infantil.png}
+    \caption{Love Plot (SAEB): O índice de distorção SMD reduziu-se drasticamente ($< 0.1$), reduzindo o viés de renda.}
+    \label{fig:saeb_love_infantil}
+\end{figure}
+
+Mesmo medindo a nota de matemática quase dez anos depois de o aluno ter saído da pré-escola, o ingresso infantil conferiu um ganho direto estimado em \textbf{$\hat{ATE} = +0.0827$ desvios-padrão} na escala de Z-score do SAEB (IC 95\%: $[0.0780, 0.0873]$). O E-value obtido para a Educação Infantil foi de $1.37$. Trata-se de um limiar modesto na escala de risco relativo, o que indica que um confundidor não medido com força de associação de apenas $1.37$ (com o tratamento e o desfecho simultaneamente) seria suficiente para deslocar o efeito causal para a nulidade. Portanto, embora o coeficiente seja estatisticamente significante, a estimativa é sensível a pequenos vieses de seleção omitidos, como o estímulo familiar extra precoce ou a resiliência psicossocial do estudante. Sob essa ressalva de sensibilidade, a estimativa sugere que o investimento público nas creches pode atuar mitigando defasagens escolares na adolescência.
+
+\section{O Impacto Prejudicial do Trabalho Adolescente}
+
+Um grave problema social no Brasil é a entrada precoce de jovens estudantes no mercado de trabalho ou no emprego informal. Medir o tamanho real desse estrago exigiu isolar o problema do trabalho da simples questão de o aluno ser pobre.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} Além dos controles vitais de INSE, Escolaridade Materna e Região Urbana/Rural, este modelo priorizou o ajuste pelo \textbf{Sexo/Gênero do Aluno}. Culturalmente, há uma pressão bem maior para que os meninos assumam trabalhos braçais, informais ou comerciais precocemente, enquanto as meninas assumem as tarefas domésticas da casa. 
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_suporte_comum_trabalho_adolescente.png}
+    \caption{Suporte Comum (SAEB): Verificação do viés estrutural entre pobreza e gênero com o mercado de trabalho.}
+    \label{fig:saeb_sup_trab}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_love_plot_trabalho_adolescente.png}
+    \caption{Love Plot (SAEB): Redução dos vieses de pobreza e sexo, isolando a carga mental de trabalhar e estudar.}
+    \label{fig:saeb_love_trab}
+\end{figure}
+
+Após o alinhamento das condições financeiras e de gênero entre os grupos (Figuras~\ref{fig:saeb_sup_trab} e \ref{fig:saeb_love_trab}), a exaustão física e a redução no tempo de estudo associaram-se a um decréscimo na nota final do SAEB. O aluno que trabalha sofre uma perda direta de \textbf{$\hat{ATE} = -0.1940$ desvios-padrão} em matemática (IC 95\%: $[-0.1976, -0.1903]$). Para o Trabalho Adolescente, o E-value de $1.67$ sinaliza uma robustez moderada, exigindo um confundidor oculto com associação razoavelmente perceptível na literatura (de força de risco relativo $1.67$) para anular o efeito prejudicial medido. Esse achado alinha-se com a literatura empírica sobre o impacto deletério do trabalho infantojuvenil sobre o rendimento escolar analisado por Mattei e Cunha \cite{mattei2021}, sugerindo que medidas focadas apenas em novas metodologias de sala de aula perdem eficácia se o aluno precisar conciliar a jornada escolar com a laboral.
+
+\section{O Papel do Computador Pessoal e a Exclusão Digital}
+
+A análise também se concentrou na desigualdade digital, medindo o benefício de possuir um Computador Pessoal ou Notebook em casa para a realização de estudos complexos, em contraste com a limitação de alunos que acessam a internet apenas pelas pequenas telas dos celulares.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} Ter um computador em casa é, antes de tudo, um reflexo do poder aquisitivo da família. A regressão controlou ativamente o \textbf{INSE, Nível da Mãe e Localização}, assegurando que a comparação ocorresse entre estudantes humildes de orçamentos parecidos. Isso barrou o viés que faria os alunos da alta renda parecerem mais inteligentes apenas pelo fato de possuírem o aparelho mais moderno.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_suporte_comum_acesso_a_computador.png}
+    \caption{Suporte Comum (SAEB): Alunos pareados asseguram que é possível comparar o impacto da máquina isolando as classes.}
+    \label{fig:saeb_sup_pc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_love_plot_acesso_a_computador.png}
+    \caption{Love Plot (SAEB): Repressão massiva dos indicadores de Riqueza prévia (INSE), mitigando a influência da renda como diferencial avaliado.}
+    \label{fig:saeb_love_pc}
+\end{figure}
+
+Após equalizar essas restrições com a técnica Ponderada pelo IPW, as estimativas indicam que ter o maquinário em casa proporciona um ganho sólido estimado em \textbf{$\hat{ATE} = +0.2584$ desvios-padrão} nas notas dos alunos (IC 95\%: $[0.2529, 0.2638]$, E-value: $1.84$, IC Inferior: $1.83$), superando por boa margem até mesmo as vantagens advindas da ida precoce à creche. De forma notável, esse resultado no SAEB 2023 confirma, por replicação externa em uma base de avaliação independente, a estimativa condicional obtida anteriormente nos microdados do ENEM na Seção~4.3 ($\hat{CATE} = +0.2909$ desvios-padrão). Os dados reforçam a importância vital de prover infraestrutura digital domiciliar apropriada para a redução da desigualdade.
+
+\section{A Adequação da Formação dos Professores}
+
+Pelo lado da gestão das escolas, o SAEB mede se os professores atuam em disciplinas para as quais possuem de fato a graduação específica (o indicador de Adequação da Formação Docente). O foco aqui foi avaliar a diferença entre escolas com equipes bem alocadas e escolas que sofrem com escassez de docentes específicos, dialogando com a literatura econômica e educacional sobre o valor da qualidade e alocação docente \cite{hanushek2011, albernaz2002}.
+
+\textbf{Estratégia Causal (Variáveis de Controle):} Professores concursados ou mais experientes tendem a buscar vagas em escolas mais organizadas e centrais, que costumam matricular alunos de nível socioeconômico mais alto. O cálculo exigiu controles diretos pelo \textbf{Indicador de Nível Socioeconômico do Aluno (\texttt{INSE\_ALUNO}) e pela Localização da Escola (\texttt{Localizacao\_Urbana})} para separar a qualificação do professor da facilidade natural em ensinar estudantes de famílias em melhor condição socioeconômica.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_suporte_comum_formacao_docente_adequada.png}
+    \caption{Suporte Comum (SAEB): A amostra encontra turmas equivalentes para isolar o impacto do docente bem alocado.}
+    \label{fig:saeb_sup_prof}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_love_plot_formacao_docente_adequada.png}
+    \caption{Love Plot (SAEB): Redução do viés econômico que atrai professores qualificados aos redutos de estudantes mais abastados.}
+    \label{fig:saeb_love_prof}
+\end{figure}
+
+Reduzindo as vantagens demográficas e isolando a característica do professor, ter a maioria do corpo docente devidamente qualificada nas disciplinas em que lecionam associou-se a um ganho na média da turma estimado em \textbf{$\hat{ATE} = +0.1136$ desvios-padrão} no SAEB (IC 95\%: $[0.1072, 0.1200]$). O E-value estimado foi de $1.46$ (IC Inferior: $1.44$). Este valor, de magnitude modesta, revela que fatores macroestruturais omitidos (como a atratividade geográfica da escola ou condições específicas de infraestrutura de rede) com força de associação em torno de $1.46$ seriam suficientes para anular o ganho estatístico observado, sugerindo comedimento ao atribuir o impacto puramente à titulação dos professores.
+
+\section{O Efeito da Pós-Graduação do Professor}
+
+Ainda sob a ótica da qualidade do ensino, os dados do SAEB 2023 permitem avaliar o impacto direto da formação continuada do corpo docente. Nesta análise, o foco foi mensurar o ganho de aprendizado proporcionado por professores que possuem pós-graduação \textit{lato sensu} (especialização) ou \textit{stricto sensu} (mestrado e doutorado).
+
+\textbf{Estratégia Causal (Variáveis de Controle):} A lógica do viés de seleção aqui é semelhante à da adequação docente: professores com títulos de pós-graduação recebem bonificações na carreira e prioridade em editais de lotação. Consequentemente, eles tendem a selecionar vagas em escolas de excelência. Para isolar o benefício real da pós-graduação, foi necessário nivelar a amostra controlando o \textbf{Nível Socioeconômico (\texttt{INSE\_ALUNO}) e a Localização (\texttt{Localizacao\_Urbana})}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_suporte_comum_professor_com_pos-graduacao.png}
+    \caption{Suporte Comum (SAEB): Sobreposição que evidencia a existência de alunos de mesmo perfil ensinados por professores com e sem pós-graduação.}
+    \label{fig:saeb_sup_posgrad}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{output_tcc/saeb_em_love_plot_professor_com_pos-graduacao.png}
+    \caption{Love Plot (SAEB): Correção do desbalanceamento do INSE, separando o efeito do diploma do professor da riqueza da turma.}
+    \label{fig:saeb_love_posgrad}
+\end{figure}
+
+Após a ponderação e pareamento dos grupos (Figuras~\ref{fig:saeb_sup_posgrad} e \ref{fig:saeb_love_posgrad}), a presença de docentes com especialização ou pós-graduação associou-se a um incremento de \textbf{$\hat{ATE} = +0.1125$ desvios-padrão} na proficiência média da turma (IC 95\%: $[0.1087, 0.1164]$). O E-value de $1.45$ (IC Inferior: $1.44$) aponta para uma robustez modesta. Fatores institucionais não mensurados ou políticas internas de distribuição de turmas dentro das escolas, que tenham força de associação em torno de $1.45$ com o desfecho e o tratamento simultaneamente, seriam capazes de explicar o diferencial linear observado. Vale notar, ademais, que a convergência quase exata entre o efeito da adequação disciplinar ($+0.1136$ desvios-padrão) e o da pós-graduação ($+0.1125$ desvios-padrão), ambos estimados sob o mesmo conjunto de controles (\texttt{INSE\_ALUNO} e \texttt{Localizacao\_Urbana}), sugere que os dois indicadores capturam uma mesma dimensão institucional latente de estruturação da carreira docente e retenção de professores qualificados, em linha com as discussões de Hanushek \cite{hanushek2011}.
+
+Abaixo é apresentada a síntese dos escores de robustez a confundidores ocultos (E-value) para cada tratamento avaliado sob a base do SAEB 2023.
+
+\begin{table}[H]
+    \centering
+    \caption{Síntese dos Efeitos Causais Padronizados e Robustez no SAEB 2023}
+    \label{tab:saeb_evalue}
+    \resizebox{\textwidth}{!}{%
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Tratamento (SAEB 2023)} & \textbf{Coeficiente $\hat{ATE}$ (Z)} & \textbf{P-Valor} & \textbf{E-value Ponto} & \textbf{E-value IC Inferior} \\
+        \midrule
+        Acesso a Computador & $+0.2584$ & $<0.0001$ & $1.84$ & $1.83$ \\
+        Trabalho Adolescente & $-0.1940$ & $<0.0001$ & $1.67$ & $1.66$ \\
+        Formação Docente Adequada & $+0.1136$ & $<0.0001$ & $1.46$ & $1.44$ \\
+        Professor com Pós-Graduação & $+0.1125$ & $<0.0001$ & $1.45$ & $1.44$ \\
+        Educação Infantil & $+0.0827$ & $<0.0001$ & $1.37$ & $1.35$ \\
+        \bottomrule
+    \end{tabular}%
+    }
+\end{table}
+
+A Tabela~\ref{tab:saeb_evalue} apresenta o grau de resiliência estimado para cada coeficiente. Por exemplo, o efeito benéfico do acesso ao computador pessoal requer um confundidor não mensurado com força de associação de $1.84$ (em termos de risco relativo) para deslocar o impacto estimado para a nulidade. Semelhantemente, a estimativa para o trabalho adolescente ($E = 1.67$) indica uma robustez moderada frente a possíveis vieses de seleção ocultos.
+
+\chapter{Conclusão}
+
+A utilização simultânea dos microdados do ENEM, do Censo Escolar e do SAEB 2023 fornece, com o auxílio da inferência causal sob a hipótese de ignorabilidade condicional, evidências empíricas consistentes de que a desigualdade educacional no Brasil é influenciada por privações econômicas graves no domicílio do aluno, mas pode ser fortemente mitigada por intervenções institucionais de ensino. O emprego do \textit{Inverse Probability Weighting} (IPW) junto a Modelos de Regressão Ponderada (WLS) mitigou o viés de seleção das velhas métricas de comparação direta de médias, oferecendo estimativas robustas sobre o peso relativo de cada uma dessas dimensões.
+
+No núcleo das residências, os diferenciais associados à renda competem contra barreiras estruturais impostas aos estudantes vulneráveis. As estimativas sugerem que o Trabalho Adolescente no Ensino Médio está associado a uma forte regressão no desenvolvimento acadêmico, gerando uma perda estimada de $\approx -0.1940$ desvios-padrão no SAEB. De forma análoga, o impacto associado ao casamento precoce sobre o tempo livre das jovens mulheres \cite{gerson2002} e as restrições alimentares extremas impõem sérias limitações ao aprendizado mensurado nos exames nacionais.
+
+Apesar dos efeitos da vulnerabilidade econômica, a gestão pública preserva canais eficientes para neutralizar essas trajetórias caso adote políticas de equidade focalizadas. Os dados fornecem suporte de que os pilares dessa melhoria se iniciam cedo, com a Educação Infantil agregando um efeito latente nas proficiências futuras de $\hat{ATE} = +0.0827$ desvios-padrão. Na preparação final do aluno, o acesso a Computadores Pessoais ($\hat{ATE} = +0.2584$ desvios-padrão no SAEB), a oferta de Laboratórios de Ciências viáveis ($\hat{ATE} = +0.0789$ desvios-padrão no ENEM) e a alocação de docentes com formação adequada nas disciplinas que lecionam ($\hat{ATE} = +0.1136$ desvios-padrão no SAEB) constituem fatores chave associados à melhoria das notas. Por fim, o modelo administrativo estruturado e com forte financiamento característico dos Institutos Federais demonstrou um impacto robusto e singular na mudança de patamar de desempenho dos estudantes ($\hat{ATE} = +0.6472$ desvios-padrão, $E$-value $= 3.00$).
+
+O combate ao déficit na educação exigirá, de forma contínua, conectar a melhoria da infraestrutura interna do colégio a políticas de transferência de renda e assistência estudantil focadas em reduzir a inserção precoce no trabalho informal e garantir a dedicação exclusiva dos jovens.
+
+\section{Limitações Metodológicas e Considerações para Políticas Públicas}
+
+Apesar do rigor econométrico empregado nesta pesquisa, é crucial pontuar as limitações metodológicas inerentes aos dados observacionais para evitar conclusões dogmáticas:
+
+\begin{enumerate}
+    \item \textbf{Pressuposto de Ignorabilidade}: A suposição de que não há variáveis omitidas de confusão (\textit{unconfoundedness}) é forte e não testável empiricamente. Embora o E-value calcule o grau de robustez das estimativas contra confundidores ocultos (como motivação intrínseca do estudante ou incentivo familiar direto), a presença de viés residual de seleção não pode ser inteiramente descartada.
+    \item \textbf{Violações da SUTVA}: Em ambientes escolares, a suposição SUTVA é passível de violação devido à ocorrência de efeitos de contágio e transbordamento (\textit{spillovers}) entre os alunos dentro da sala de aula. O desempenho ou o tratamento de um estudante pode influenciar marginalmente os resultados potenciais de seus pares, limitando a generalização populacional estrita dos efeitos causais estimados.
+    \item \textbf{Não-Manipulabilidade de Atributos e Hiato Basal de Gênero}: Variáveis demográficas intrínsecas, como o gênero na análise interseccional (Seção~4.5), desafiam a regra de manipulabilidade do modelo de Rubin (\textit{``no causation without manipulation''} \cite{holland1986}). Além disso, a comparação entre mulheres e homens casados na prova de Matemática incorpora parte do diferencial basal de gênero historicamente observado no exame, devendo ser interpretada como uma disparidade condicional associada aos papéis sociais e ao trabalho doméstico, e não como o efeito mecânico de uma intervenção experimental.
+\end{enumerate}
+
+Essas limitações reforçam a necessidade de que os resultados sejam lidos com cautela sob a suposição de ignorabilidade condicional e que as políticas públicas sejam desenhadas reconhecendo a complexidade estrutural das instituições de ensino. É fundamental destacar que, embora as estimativas causais sejam estatisticamente significantes e consistentes sob a hipótese de ignorabilidade, os testes de sensibilidade revelaram E-values que orbitam entre $1.37$ e $1.84$ no SAEB 2023 (e entre $1.20$ e $3.00$ no panorama geral do ENEM/Censo). Esses valores são, em sua maioria, considerados de magnitude modesta a moderada. Isso significa que o desenho observacional, apesar de fortemente balanceado por técnicas de machine learning no IPW e ajustado via WLS Duplamente Robusto, permanece vulnerável a confundidores ocultos de força fraca a intermediária (como a resiliência psicológica do estudante ou dinâmicas domiciliares específicas), o que convida a uma interpretação cautelosa e comedida dos impactos lineares calculados.
+
+\begin{spacing}{1.2}
+\begin{thebibliography}{30}
+
+\bibitem{albernaz2002}
+ALBERNAZ, A.; FERREIRA, F. H. G.; FRANCO, C. Qualidade e equidade no ensino fundamental brasileiro. \textit{Pesquisa e Planejamento Econômico}, v. 32, n. 3, p. 453-476, 2002.
+
+\bibitem{alves2013}
+ALVES, M. T. G.; SOARES, J. F. Contexto escolar e indicadores educacionais: condições desiguais para a efetivação de uma política de avaliação educacional. \textit{Educação e Pesquisa}, v. 39, n. 1, p. 177-194, 2013.
+
+\bibitem{angrist2009}
+ANGRIST, J. D.; PISCHKE, J.-S. \textit{Mostly Harmless Econometrics: An Empiricist's Companion}. Princeton: Princeton University Press, 2009.
+
+\bibitem{austin2011}
+AUSTIN, P. C. An introduction to propensity score methods for reducing the effects of confounding in observational studies. \textit{Multivariate Behavioral Research}, v. 46, n. 3, p. 399-424, 2011.
+
+\bibitem{bang2005}
+BANG, H.; ROBINS, J. M. Doubly robust estimation in missing data and causal inference models. \textit{Biometrics}, v. 61, n. 4, p. 962-973, 2005.
+
+\bibitem{barros2007}
+BARROS, R. P. de; CARVALHO, M. de; FRANCO, S.; MENDONÇA, R. \textit{A queda recente da desigualdade de renda no Brasil}. Rio de Janeiro: Ipea, 2007. (Texto para Discussão, n. 1258).
+
+\bibitem{bourdieu1990}
+BOURDIEU, P.; PASSERON, J.-C. \textit{Reproduction in Education, Society and Culture}. 2. ed. London: Sage Publications, 1990.
+
+\bibitem{chernozhukov2018}
+CHERNOZHUKOV, V. et al. Double/debiased machine learning for treatment and structural parameters. \textit{The Econometrics Journal}, v. 21, n. 1, p. C1-C68, 2018.
+
+\bibitem{coleman1966}
+COLEMAN, J. S. et al. \textit{Equality of Educational Opportunity}. Washington, DC: U.S. Government Printing Office, 1966.
+
+\bibitem{corning2023}
+CORNING, A. et al. An inclusive school for computer science: Evaluating early impact with propensity score matching. \textit{Studies in Educational Evaluation}, v. 79, p. 101293, 2023.
+
+\bibitem{crump2009}
+CRUMP, R. K.; HOTZ, V. J.; IMBENS, G. W.; MITNIK, O. A. Dealing with limited overlap in estimation of average treatment effects. \textit{Biometrika}, v. 96, n. 1, p. 187-199, 2009.
+
+\bibitem{felicio2007}
+FELÍCIO, F. de; VASCONCELLOS, L. O Efeito da Educação Infantil sobre o Desempenho Escolar Medido em Exames Padronizados. In: ENCONTRO NACIONAL DE ECONOMIA (ANPEC), 35., 2007, Recife. \textit{Anais...} Recife: ANPEC, 2007.
+
+\bibitem{franco2020}
+FRANCO, J. J. et al. Usando Mineração de Dados para Identificar Fatores mais Importantes do Enem dos Últimos 22 Anos. In: SIMPÓSIO BRASILEIRO DE INFORMÁTICA NA EDUCAÇÃO (SBIE), 31., 2020. \textit{Anais...} Porto Alegre: SBC, 2020. p. 1112-1121.
+
+\bibitem{gerson2002}
+GERSON, K. Moral Dilemmas, Moral Strategies, and the Transformation of Gender: Lessons from Two Generations of Work and Family Change. \textit{Gender \& Society}, v. 16, n. 1, p. 8-28, 2002.
+
+\bibitem{hanushek2011}
+HANUSHEK, E. A. The economic value of higher teacher quality. \textit{Economics of Education Review}, v. 30, n. 3, p. 466-479, 2011.
+
+\bibitem{heckman2006}
+HECKMAN, J. J. Skill Formation and the Economics of Investing in Disadvantaged Children. \textit{Science}, v. 312, n. 5782, p. 1900-1902, 2006.
+
+\bibitem{holland1986}
+HOLLAND, P. W. Statistics and Causal Inference. \textit{Journal of the American Statistical Association}, v. 81, n. 396, p. 945-960, 1986.
+
+\bibitem{imbens2015}
+IMBENS, G. W.; RUBIN, D. B. \textit{Causal Inference for Statistics, Social, and Biomedical Sciences: An Introduction}. New York: Cambridge University Press, 2015.
+
+\bibitem{lichand2022}
+LICHAND, G. et al. The impacts of school closures on learning loss during the COVID-19 pandemic in Brazil. \textit{Nature Human Behaviour}, v. 6, n. 12, p. 1656-1665, 2022.
+
+\bibitem{mathur2019}
+MATHUR, M. B.; VANDERWEELE, T. J. Sensitivity Analysis for Unmeasured Confounding in Meta-Analyses. \textit{Journal of the American Statistical Association}, v. 114, n. 526, p. 863-874, 2019.
+
+\bibitem{mattei2021}
+MATTEI, T. F.; CUNHA, M. S. Impacto do trabalho infantojuvenil no desempenho escolar para o Brasil urbano. \textit{Estudos em Avaliação Educacional}, v. 32, e07755, 2021.
+
+\bibitem{mccaffrey2004}
+McCAFFREY, D. F.; RIDGEWAY, G.; MORRAL, A. R. Propensity score estimation with boosted regression for evaluating causal effects in observational studies. \textit{Psychological Methods}, v. 9, n. 4, p. 403-425, 2004.
+
+\bibitem{pearl2009}
+PEARL, J. \textit{Causality: Models, Reasoning, and Inference}. 2. ed. New York: Cambridge University Press, 2009.
+
+\bibitem{reyna2019}
+REYNA, E. F.; SILVA, M. M. C. da; LÍRIO, V. S. Novas evidências sobre o efeito da pré-escola nos testes de proficiência do Saeb. In: ENCONTRO NACIONAL DA ASSOCIAÇÃO BRASILEIRA DE ESTUDOS REGIONAIS E URBANOS (ENABER), 17., 2019. \textit{Anais...} 2019.
+
+\bibitem{rosenbaum1983}
+ROSENBAUM, P. R.; RUBIN, D. B. The central role of the propensity score in observational studies for causal effects. \textit{Biometrika}, v. 70, n. 1, p. 41-55, 1983.
+
+\bibitem{rubin1974}
+RUBIN, D. B. Estimating causal effects of treatments in randomized and nonrandomized studies. \textit{Journal of Educational Psychology}, v. 66, n. 5, p. 688-701, 1974.
+
+\bibitem{silva2020}
+SILVA, V. A. A. da et al. Identificação de Desigualdades Sociais a partir do desempenho dos alunos do Ensino Médio no ENEM 2019 utilizando Mineração de Dados. In: SIMPÓSIO BRASILEIRO DE INFORMÁTICA NA EDUCAÇÃO (SBIE), 31., 2020. \textit{Anais...} Porto Alegre: SBC, 2020. p. 72-81.
+
+\bibitem{soares2004}
+SOARES, J. F. Qualidade e Equidade na Educação Básica Brasileira: A Evidência do SAEB-2001. \textit{Education Policy Analysis Archives}, v. 12, n. 38, p. 1-24, 2004.
+
+\bibitem{sprietsma2012}
+SPRIETSMA, M. Computers as Pedagogical Tools in Brazil: A Pseudo-Panel Analysis. \textit{Education Economics}, v. 20, n. 1, p. 19-32, 2012.
+
+\bibitem{tsunoda2017}
+TSUNODA, M.; AMASAKI, S. On Software Productivity Analysis with Propensity Score Matching. In: INTERNATIONAL SYMPOSIUM ON EMPIRICAL SOFTWARE ENGINEERING AND MEASUREMENT (ESEM), 11., 2017. \textit{Proceedings...} Toronto: IEEE, 2017. p. 444-449.
+
+\end{thebibliography}
+\end{spacing}
+
+\end{document}
